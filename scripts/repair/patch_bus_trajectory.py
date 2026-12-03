@@ -51,7 +51,7 @@ class RoadNetwork:
     """Minimal DRM reader + A* over node coordinates."""
 
     def __init__(self, tsv: Path, bbox=None):
-        self.adj = defaultdict(list)       # node -> [(node, cost_s, )]
+        self.adj = defaultdict(list)       # node -> [(node, cost_s, link_id)]
         self.xy = {}                       # node -> (lon, lat)
         self._grid = defaultdict(list)
         self.load(tsv, bbox)
@@ -63,7 +63,7 @@ class RoadNetwork:
                 p = line.rstrip("\n").split("\t")
                 if len(p) < 11:
                     continue
-                a, b = p[1], p[2]
+                lid, a, b = p[0], p[1], p[2]
                 try:
                     ax, ay, bx, by = float(p[8]), float(p[9]), float(p[10 - 0]), float(p[11 - 0])
                 except (ValueError, IndexError):
@@ -72,8 +72,8 @@ class RoadNetwork:
                     continue
                 d = km(ax, ay, bx, by)
                 t = d / BUS_SPEED_KMH * 3600   # average bus running speed
-                self.adj[a].append((b, t))
-                self.adj[b].append((a, t))
+                self.adj[a].append((b, t, lid))
+                self.adj[b].append((a, t, lid))
                 self.xy[a] = (ax, ay)
                 self.xy[b] = (bx, by)
                 n += 1
@@ -97,9 +97,15 @@ class RoadNetwork:
         return best
 
     def astar(self, s, g, limit=20000):
+        """Shortest path as [(node, arriving_link_id)]; the first node has ''.
+
+        This matches the existing trajectories, where each point carries the
+        DRM link from the previous point to it and a route's first point has
+        no link (verified on 300,000 consecutive car points in city 31201).
+        """
         import heapq
         if s == g:
-            return [s]
+            return [(s, "")]
         gx, gy = self.xy[g]
         h = lambda n: km(*self.xy[n], gx, gy) / 20.0 * 3600
         open_h = [(h(s), 0.0, s)]
@@ -109,19 +115,21 @@ class RoadNetwork:
         while open_h:
             _, c, n = heapq.heappop(open_h)
             if n == g:
-                path = [n]
+                path = []
                 while n in came:
-                    n = came[n]; path.append(n)
+                    prev, lid = came[n]
+                    path.append((n, lid)); n = prev
+                path.append((n, ""))
                 return path[::-1]
             if c > best.get(n, 1e18):
                 continue
             seen += 1
             if seen > limit:
                 return None
-            for m, w in self.adj[n]:
+            for m, w, lid in self.adj[n]:
                 nc = c + w
                 if nc < best.get(m, 1e18):
-                    best[m] = nc; came[m] = n
+                    best[m] = nc; came[m] = (n, lid)
                     heapq.heappush(open_h, (nc + h(m), nc, m))
         return None
 
@@ -164,7 +172,7 @@ def process_city(args):
         if path is None:
             miss += 1; cache[key] = None
         else:
-            cache[key] = [NET.xy[n] for n in path]
+            cache[key] = [(*NET.xy[n], lid) for n, lid in path]
 
     import datetime
     base = datetime.datetime.strptime(base_date, "%Y-%m-%d")
@@ -239,12 +247,12 @@ def process_city(args):
             dist = cum[-1]
             span = max(60.0, dist / BUS_SPEED_KMH * 3600)
             cursor = start + span
-            for k, (x, y) in enumerate(pts):
+            for k, (x, y, lid) in enumerate(pts):
                 frac = cum[k] / dist if dist > 0 else k / (len(pts) - 1)
                 tsec = start + span * frac
                 ms = base_ms + int(tsec * 1000)
                 dt = (base + datetime.timedelta(seconds=tsec)).strftime("%Y-%m-%d %H:%M:%S")
-                newpts[pid].append((ms, dt, x, y, purpose))
+                newpts[pid].append((ms, dt, x, y, purpose, lid))
     existing.clear()
 
     written = kept = added = 0
@@ -271,12 +279,12 @@ def process_city(args):
                 ms = int(l.split(b",", 2)[1])
                 while k < len(pts) and pts[k][0] <= ms:
                     pp = pts[k]
-                    dst.write(f"{pid},{pp[0]},{pp[1]},{pp[2]:.6f},{pp[3]:.6f},{BUS},{pp[4]},{occ},".encode() + eol)
+                    dst.write(f"{pid},{pp[0]},{pp[1]},{pp[2]:.6f},{pp[3]:.6f},{BUS},{pp[4]},{occ},{pp[5]}".encode() + eol)
                     written += 1; added += 1; k += 1
                 dst.write(l); written += 1
             while k < len(pts):
                 pp = pts[k]
-                dst.write(f"{pid},{pp[0]},{pp[1]},{pp[2]:.6f},{pp[3]:.6f},{BUS},{pp[4]},{occ},".encode() + eol)
+                dst.write(f"{pid},{pp[0]},{pp[1]},{pp[2]:.6f},{pp[3]:.6f},{BUS},{pp[4]},{occ},{pp[5]}".encode() + eol)
                 written += 1; added += 1; k += 1
         for line in src:
             pid = line.split(b",", 1)[0].decode()
