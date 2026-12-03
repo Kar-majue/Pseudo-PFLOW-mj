@@ -211,19 +211,37 @@ def process_city(args):
 
     newpts = defaultdict(list)
     shifted = 0
+    chained = 0
     for pid, ls in legs.items():
-        for dep, ox, oy, dx, dy, purpose in ls:
+        # Consecutive bus legs of one person (a transfer, or a journey the trip
+        # file split at every stop) must run one after another. Each leg's
+        # duration comes from its route length, which is usually longer than
+        # the gap the trip file allots, so without this cursor the next leg
+        # started before the previous one ended and, once merged in time order,
+        # the two legs' points interleaved: 27% of consecutive bus points in
+        # city 31201 jumped >0.3 km within a minute, affecting 96.5% of riders.
+        cursor = None
+        for dep, ox, oy, dx, dy, purpose in sorted(ls):
             pts = cache[(ox, oy, dx, dy)]
             if not pts or len(pts) < 2:
                 continue
             start = anchor(pid, dep)
             if start > dep:
                 shifted += 1
-            dist = sum(km(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
-                       for i in range(len(pts) - 1))
+            if cursor is not None and start < cursor:
+                start = cursor; chained += 1
+            # Stamp by cumulative distance, not by node index: DRM node spacing
+            # ranges from metres to hundreds of metres, and equal time per node
+            # made 8.6% of consecutive bus points move at 40-100 km/h.
+            cum = [0.0]
+            for i in range(len(pts) - 1):
+                cum.append(cum[-1] + km(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]))
+            dist = cum[-1]
             span = max(60.0, dist / BUS_SPEED_KMH * 3600)
+            cursor = start + span
             for k, (x, y) in enumerate(pts):
-                tsec = start + span * k / (len(pts) - 1)
+                frac = cum[k] / dist if dist > 0 else k / (len(pts) - 1)
+                tsec = start + span * frac
                 ms = base_ms + int(tsec * 1000)
                 dt = (base + datetime.timedelta(seconds=tsec)).strftime("%Y-%m-%d %H:%M:%S")
                 newpts[pid].append((ms, dt, x, y, purpose))
@@ -273,7 +291,7 @@ def process_city(args):
     return {"city": city, "bus_legs": nleg, "bus_persons": len(legs),
             "distinct_pairs": len(pairs), "unroutable_pairs": miss,
             "points_added": added, "rows_in": kept, "rows_out": written,
-            "legs_time_shifted": shifted,
+            "legs_time_shifted": shifted, "legs_chained": chained,
             "sec": round(time.time() - t0, 1)}
 
 
