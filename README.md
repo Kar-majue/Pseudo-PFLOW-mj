@@ -7,7 +7,7 @@ Pseudo-PFLOW generates synthetic population flow data for Japan — a full pipel
 - **Java**: 11+ (tested with Eclipse Temurin 21)
 - **Maven**: 3.6.3 exactly (versions 3.8+ are incompatible)
 - **Python**: 3.8+ (for validation scripts only; no extra packages needed)
-- **Dataset**: Download from `S3://pseudo-pflow/processing`
+- **Dataset**: The processing dataset is not bundled with the repository. Contact the maintainers for access.
 
 ### pflowlib sources
 
@@ -56,7 +56,7 @@ See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the full property referen
 
 ### API credentials
 
-The WebAPI pipeline requires CSIS routing API credentials. Set as environment variables (never in config files):
+The WebAPI pipeline requires a CSIS routing API account. Set as environment variables (never in config files):
 
 ```bash
 # Linux
@@ -124,7 +124,7 @@ After a pipeline run for prefecture 22:
 
 ```
 <outputDir>/
-  activity/22/         activity_XXXXX.csv  (one per city)
+  activity/22/         person_XXXXX.csv    (one per city)
   trip/22/             trip_XXXXX.csv
   trajectory/22/       trajectory_XXXXX.csv
   validation/22/       activity.json, trip.json, trajectory.json, summary.md
@@ -144,7 +144,7 @@ scripts/validate/run_validation.sh 22 /path/to/outputDir
 .\scripts\windows\run_validate.ps1 22 C:\Pseudo-PFLOW\output\pref_22
 ```
 
-Produces per-file JSON reports and an aggregate Markdown summary. See [docs/VALIDATION_GUIDE.md](docs/VALIDATION_GUIDE.md) for check rules, thresholds, and baseline interpretation.
+Produces per-file JSON reports and an aggregate Markdown summary. See [docs/VALIDATION_GUIDE.md](docs/VALIDATION_GUIDE.md) for check rules and thresholds.
 
 ## Windows deployment
 
@@ -161,20 +161,18 @@ PowerShell scripts are provided under `scripts/windows/` for operating the pipel
 | `run_validate.ps1` | Validation suite |
 | `check_status.ps1` | Monitor running/completed runs |
 
-See [docs/ENGINEERING_HANDOFF.md](docs/ENGINEERING_HANDOFF.md) for the complete Windows deployment guide.
+Windows setup (credentials, local config, building) is covered in [docs/RUN_GUIDE.md](docs/RUN_GUIDE.md#windows).
 
 ## Transport tuning
 
 A tuning framework for calibrating transport mode choice parameters against PT survey targets is available under `scripts/tuning/`. Uses Latin Hypercube Sampling over 7 model parameters, scored against prefecture-specific mode share targets.
-
-See [docs/TUNING_GUIDE.md](docs/TUNING_GUIDE.md) for details.
 
 ## Project status
 
 - Both legacy and mainline (WebAPI) pipelines have been smoke-tested on Linux (pref 22)
 - API session management, fail-fast guards, and transit stop precheck are in place
 - Validation framework operational for activity, trip, and trajectory outputs
-- Windows deployment scripts and engineering handoff documentation prepared
+- Windows deployment scripts prepared
 - Stage 1 transport tuning completed for pref 22 (best loss 214.39 vs baseline 320.77)
 
 ## Documentation
@@ -183,6 +181,4 @@ See [docs/TUNING_GUIDE.md](docs/TUNING_GUIDE.md) for details.
 |----------|----------|
 | [RUN_GUIDE.md](docs/RUN_GUIDE.md) | Step-by-step pipeline execution |
 | [CONFIGURATION.md](docs/CONFIGURATION.md) | Layered config system and property reference |
-| [VALIDATION_GUIDE.md](docs/VALIDATION_GUIDE.md) | Validator rules, thresholds, baselines |
-| [ENGINEERING_HANDOFF.md](docs/ENGINEERING_HANDOFF.md) | Windows server deployment guide |
-| [TUNING_GUIDE.md](docs/TUNING_GUIDE.md) | Transport mode calibration framework |
+| [VALIDATION_GUIDE.md](docs/VALIDATION_GUIDE.md) | Validator rules and thresholds |
