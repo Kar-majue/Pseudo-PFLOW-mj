@@ -22,6 +22,7 @@ import org.apache.http.client.config.CookieSpecs;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.entity.UrlEncodedFormEntity;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.entity.BufferedHttpEntity;
 import org.apache.http.config.RegistryBuilder;
 import org.apache.http.conn.socket.ConnectionSocketFactory;
 import org.apache.http.conn.socket.PlainConnectionSocketFactory;
@@ -42,6 +43,7 @@ import pseudo.res.*;
 import javax.net.ssl.SSLContext;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,7 +56,11 @@ public class TripGenerator_WebAPI_refactor_taxi_nishio {
 	private final SSLContext sslContext;
 	private final PoolingHttpClientConnectionManager connManager;
 	private final CloseableHttpClient httpClient;
+	// Set to true to create a new API session instead of using the fixed session ID.
+	private static final boolean CREATE_SESSION_ENABLED = false;
+	private static final String FIXED_SESSION_ID = "0FH4277V10NQ";
 	private final String sessionId;
+	private static final AtomicLong API_REQUEST_SEQUENCE = new AtomicLong();
 
 	private static final double MIN_TRANSIT_DISTANCE = 1000;
 	// private static final double MAX_SEARCH_STATION_DISTANCE = 5000;
@@ -75,7 +81,13 @@ public class TripGenerator_WebAPI_refactor_taxi_nishio {
 		this.sslContext = createSSLContext();
 		this.connManager = createConnManager();
 		this.httpClient = createHttpClient();
-		this.sessionId = createSession();
+		if (CREATE_SESSION_ENABLED) {
+			System.out.println("[SESSION] CREATE_SESSION_ENABLED=true; calling createSession API.");
+			this.sessionId = createSession();
+		} else {
+			this.sessionId = FIXED_SESSION_ID;
+			System.out.println("[SESSION] CREATE_SESSION_ENABLED=false; SKIPPED createSession API; fixed session_id=" + this.sessionId);
+		}
 	}
 
 	private SSLContext createSSLContext() throws Exception {
@@ -123,8 +135,30 @@ public class TripGenerator_WebAPI_refactor_taxi_nishio {
 				.build();
 	}
 
-	private static HttpResponse executePostRequest(CloseableHttpClient httpClient, HttpPost postRequest) throws Exception {
-		return httpClient.execute(postRequest);
+	private static HttpResponse executePostRequest(CloseableHttpClient httpClient, HttpPost postRequest, String apiName) throws Exception {
+		long requestId = API_REQUEST_SEQUENCE.incrementAndGet();
+		String prefix = "[API #" + requestId + "][" + apiName + "]";
+		long startTime = System.nanoTime();
+		System.out.println(prefix + " REQUEST POST " + postRequest.getURI().getPath());
+		try {
+			HttpResponse response = httpClient.execute(postRequest);
+			int status = response.getStatusLine().getStatusCode();
+			String body = "";
+			if (response.getEntity() != null) {
+				// Keep the entity repeatable so existing response parsing can still read it.
+				response.setEntity(new BufferedHttpEntity(response.getEntity()));
+				body = EntityUtils.toString(response.getEntity());
+			}
+			long durationMs = (System.nanoTime() - startTime) / 1_000_000;
+			System.out.println(prefix + " RESPONSE HTTP=" + status + " HTTP_ERROR=" + (status < 200 || status >= 300)
+					+ " durationMs=" + durationMs + " BODY=" + (body.isEmpty() ? "<empty>" : body));
+			// HTTP 200 can still contain API errors; print the full body above for inspection.
+			return response;
+		} catch (Exception e) {
+			System.err.println(prefix + " REQUEST_OR_RESPONSE_ERROR durationMs="
+					+ (System.nanoTime() - startTime) / 1_000_000 + " exception=" + e);
+			throw e;
+		}
 	}
 
 	public String createSession() throws Exception{
@@ -136,7 +170,7 @@ public class TripGenerator_WebAPI_refactor_taxi_nishio {
 		sessionParams.add(new BasicNameValuePair("Password", prop.getProperty("api.password")));
 		createSessionPost.setEntity(new UrlEncodedFormEntity(sessionParams));
 
-		HttpResponse sessionResponse = executePostRequest(this.httpClient, createSessionPost);
+		HttpResponse sessionResponse = executePostRequest(this.httpClient, createSessionPost, "createSession");
 		if (sessionResponse.getStatusLine().getStatusCode() == 200) {
 			String sessionResponseBody = EntityUtils.toString(sessionResponse.getEntity());
 			System.out.println("Session created successfully");
@@ -713,7 +747,7 @@ public class TripGenerator_WebAPI_refactor_taxi_nishio {
 		long startTime = System.currentTimeMillis();
 
         try {
-            mixedRouteResponse = executePostRequest(httpClient, mixedRoutePost);
+            mixedRouteResponse = executePostRequest(httpClient, mixedRoutePost, "getMixedRoute");
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -758,7 +792,7 @@ public class TripGenerator_WebAPI_refactor_taxi_nishio {
 		roadRoutePost.setEntity(new UrlEncodedFormEntity(roadRouteParams));
 		roadRoutePost.setHeader("Cookie", "WebApiSessionID=" + sessionid);
 
-		HttpResponse roadRouteResponse = executePostRequest(httpClient, roadRoutePost);
+		HttpResponse roadRouteResponse = executePostRequest(httpClient, roadRoutePost, "getRoadRoute");
 		ObjectMapper mapper = new ObjectMapper();
 
 		if (roadRouteResponse.getStatusLine().getStatusCode() == 200) {

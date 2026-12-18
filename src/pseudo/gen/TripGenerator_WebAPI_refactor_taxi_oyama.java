@@ -54,6 +54,9 @@ public class TripGenerator_WebAPI_refactor_taxi_oyama {
 	private final SSLContext sslContext;
 	private final PoolingHttpClientConnectionManager connManager;
 	private final CloseableHttpClient httpClient;
+	// Set to true to create a new API session instead of using the fixed session ID.
+	private static final boolean CREATE_SESSION_ENABLED = false;
+	private static final String FIXED_SESSION_ID = "0FH4277V10NQ";
 	private final String sessionId;
 
 	private static final double MIN_TRANSIT_DISTANCE = 1000;
@@ -80,7 +83,7 @@ public class TripGenerator_WebAPI_refactor_taxi_oyama {
 		this.sslContext = createSSLContext();
 		this.connManager = createConnManager();
 		this.httpClient = createHttpClient();
-		this.sessionId = createSession();
+		this.sessionId = CREATE_SESSION_ENABLED ? createSession() : FIXED_SESSION_ID;
 	}
 
 	private SSLContext createSSLContext() throws Exception {

@@ -90,6 +90,9 @@ public class TripGenerator_WebAPI_GTFS_oyama_taxi {
 	private final SSLContext sslContext;
 	private final PoolingHttpClientConnectionManager connManager;
 	private final CloseableHttpClient httpClient;
+	// Set to true to create a new API session instead of using the fixed session ID.
+	private static final boolean CREATE_SESSION_ENABLED = false;
+	private static final String FIXED_SESSION_ID = "0FH4277V10NQ";
 	private final String sessionId;
 
 	private static final double MIN_TRANSIT_DISTANCE = 1000;
@@ -126,7 +129,7 @@ public class TripGenerator_WebAPI_GTFS_oyama_taxi {
 		this.sslContext = createSSLContext();
 		this.connManager = createConnManager();
 		this.httpClient = createHttpClient();
-		this.sessionId = createSession();
+		this.sessionId = CREATE_SESSION_ENABLED ? createSession() : FIXED_SESSION_ID;
 	}
 
 	private SSLContext createSSLContext() throws Exception {
@@ -1001,12 +1004,21 @@ public class TripGenerator_WebAPI_GTFS_oyama_taxi {
 	}
 	private static Properties prop;
 	private static void loadProperties() throws Exception {
-		InputStream inputStream = Commuter.class.getClassLoader().getResourceAsStream("config.properties");
+		InputStream inputStream = TripGenerator_WebAPI_GTFS_oyama_taxi.class
+				.getClassLoader().getResourceAsStream("config.properties");
 		if (inputStream == null) {
-			throw new FileNotFoundException("config.properties file not found in the classpath");
+			// IDE launches may compile Java sources without copying Maven resources.
+			File configFile = new File("src/main/resources/config.properties");
+			if (!configFile.isFile()) {
+				throw new FileNotFoundException("config.properties not found on the classpath or at "
+						+ configFile.getAbsolutePath());
+			}
+			inputStream = new FileInputStream(configFile);
 		}
-		prop = new Properties();
-		prop.load(inputStream);
+		try (InputStream configStream = inputStream) {
+			prop = new Properties();
+			prop.load(configStream);
+		}
 	}
 	public static void main(String[] args) throws Exception {
 
