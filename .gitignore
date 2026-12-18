@@ -70,3 +70,15 @@ docs/*
 !docs/RUN_GUIDE.md
 !docs/CONFIGURATION.md
 !docs/VALIDATION_GUIDE.md
+
+
+
+.history
+/data/
+/download/
+/nanbus/
+/nishioshi_case/
+oyama_case/
+/__pycache__/
+.gitignore
+settings.json

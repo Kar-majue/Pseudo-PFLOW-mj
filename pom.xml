@@ -17,6 +17,13 @@
 
    
   <dependencies>
+      <!-- Multipart GTFS uploads used by TripGenerator_WebAPI_batch_gtfsapi. -->
+      <dependency>
+          <groupId>org.apache.httpcomponents</groupId>
+          <artifactId>httpmime</artifactId>
+          <version>4.5.14</version>
+      </dependency>
+
       <dependency>
           <groupId>org.apache.commons</groupId>
           <artifactId>commons-csv</artifactId>
@@ -147,7 +154,6 @@
 					<excludes>
 						<exclude>archive/**</exclude>
 						<exclude>dcity/**</exclude>
-						<exclude>gtfs/**</exclude>
 						<exclude>pseudo/gen/TripGenerator_WebAPI.java</exclude>
 						<exclude>pseudo/gen/TripGenerator_WebAPI_refactor2.java</exclude>
 						<exclude>pseudo/gen/TripGenerator_WebAPI_GTFS.java</exclude>

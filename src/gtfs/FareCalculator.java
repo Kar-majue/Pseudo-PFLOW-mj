@@ -1,6 +1,5 @@
 package gtfs;
 
-import org.onebusaway.gtfs.model.FareAttribute;
 
 import java.util.List;
 

@@ -63,6 +63,9 @@ public class TripGenerator_WebAPI_refactor {
 	private final SSLContext sslContext;
 	private final PoolingHttpClientConnectionManager connManager;
 	private final CloseableHttpClient httpClient;
+	// Set to true to enable API session creation and automatic refresh (where supported).
+	private static final boolean CREATE_SESSION_ENABLED = false;
+	private static final String FIXED_SESSION_ID = "0FH4277V10NQ";
 	private volatile String sessionId;
 	private volatile String sessionCookieHeader;
 	private volatile long sessionCreatedAt;
@@ -154,7 +157,14 @@ public class TripGenerator_WebAPI_refactor {
 		this.sslContext = createSSLContext();
 		this.connManager = createConnManager();
 		this.httpClient = createHttpClient();
-		this.sessionId = createSession();
+		if (CREATE_SESSION_ENABLED) {
+			System.out.println("[SESSION] CREATE_SESSION_ENABLED=true; calling createSession API.");
+			this.sessionId = createSession();
+		} else {
+			this.sessionId = FIXED_SESSION_ID;
+			this.sessionCookieHeader = "WebApiSessionID=" + FIXED_SESSION_ID;
+			System.out.println("[SESSION] CREATE_SESSION_ENABLED=false; SKIPPED createSession API; fixed session_id=" + this.sessionId);
+		}
 		this.sessionCreatedAt = System.currentTimeMillis();
 	}
 
@@ -208,6 +218,11 @@ public class TripGenerator_WebAPI_refactor {
 	}
 
 	public String createSession() throws Exception{
+		if (!CREATE_SESSION_ENABLED) {
+			this.sessionCookieHeader = "WebApiSessionID=" + FIXED_SESSION_ID;
+			System.out.println("[SESSION] SKIPPED createSession API; using fixed session_id=" + FIXED_SESSION_ID);
+			return FIXED_SESSION_ID;
+		}
 
 		String createSessionURL = prop.getProperty("api.createSessionURL");
 		if (createSessionURL == null) {
@@ -275,6 +290,9 @@ public class TripGenerator_WebAPI_refactor {
 	 * @return the current (possibly refreshed) session ID
 	 */
 	private String getValidSession() {
+		if (!CREATE_SESSION_ENABLED) {
+			return sessionId;
+		}
 		if (System.currentTimeMillis() - sessionCreatedAt > sessionRefreshIntervalMs) {
 			return refreshSession("proactive (age > " + sessionRefreshIntervalMs / 60000 + " min)");
 		}
@@ -290,6 +308,10 @@ public class TripGenerator_WebAPI_refactor {
 	 * @throws RuntimeException if the refresh fails (fail-fast, no silent fallback)
 	 */
 	private synchronized String refreshSession(String reason) {
+		if (!CREATE_SESSION_ENABLED) {
+			System.out.println("[SESSION] SKIPPED session refresh (" + reason + "); using fixed session_id=" + sessionId);
+			return sessionId;
+		}
 		// Double-check: another thread may have already refreshed while we waited
 		long age = System.currentTimeMillis() - sessionCreatedAt;
 		if (age < sessionRefreshIntervalMs / 2) {
@@ -437,6 +459,10 @@ public class TripGenerator_WebAPI_refactor {
 
 						// null = non-200 HTTP → session likely expired → refresh + retry once
 						if (candidates == null) {
+							if (!CREATE_SESSION_ENABLED) {
+								throw new RuntimeException("[API FAILURE] GetMixedRoute returned non-200 with fixed session_id="
+									+ sessionId + "; createSession API and automatic refresh are disabled. Stopping run.");
+							}
 							String freshSid = refreshSession("HTTP non-200 on getMixedRoutes");
 							candidates = getMixedRoutes(httpClient, freshSid, sessionCookieHeader, mixedparams);
 							if (candidates != null) {

@@ -10,6 +10,11 @@ public class Trip {
 	private ILonLat destination;
 	private int tripId;
 	private int subtripId;
+	// Optional GTFS stop metadata retained for legacy batch generators.
+	private String originStation;
+	private long originStationTime;
+	private String destinationStation;
+	private long destinationStationTime;
 	private ETransport repMode;
 
 	public Trip(ETransport transport, EPurpose purpose, long depTime, ILonLat origin, ILonLat destination) {
@@ -43,6 +48,38 @@ public class Trip {
 
 	public ILonLat getDestination() {
 		return destination;
+	}
+
+	public String getOriginStation() {
+		return originStation;
+	}
+
+	public long getOriginStationTime() {
+		return originStationTime;
+	}
+
+	public String getDestinationStation() {
+		return destinationStation;
+	}
+
+	public long getDestinationStationTime() {
+		return destinationStationTime;
+	}
+
+	public void setOriginStation(String originStation) {
+		this.originStation = originStation;
+	}
+
+	public void setOriginStationTime(long originStationTime) {
+		this.originStationTime = originStationTime;
+	}
+
+	public void setDestinationStation(String destinationStation) {
+		this.destinationStation = destinationStation;
+	}
+
+	public void setDestinationStationTime(long destinationStationTime) {
+		this.destinationStationTime = destinationStationTime;
 	}
 
 	public int getTripId() {
@@ -82,6 +119,7 @@ public class Trip {
 		switch (mode) {
 			case TRAIN:       return 5;
 			case BUS:         return 4;
+			case TAXI:
 			case CAR:         return 3;
 			case BICYCLE:     return 2;
 			case WALK:        return 1;

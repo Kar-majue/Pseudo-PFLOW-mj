@@ -59,6 +59,9 @@ public class TripGenerator_WebAPI_GTFS_OpenTripPlanner {
 	private final SSLContext sslContext;
 	private final PoolingHttpClientConnectionManager connManager;
 	private final CloseableHttpClient httpClient;
+	// Set to true to enable API session creation and automatic refresh (where supported).
+	private static final boolean CREATE_SESSION_ENABLED = false;
+	private static final String FIXED_SESSION_ID = "0FH4277V10NQ";
 	private final String sessionId;
 
 	private static final double MIN_TRANSIT_DISTANCE = 3000;
@@ -84,7 +87,13 @@ public class TripGenerator_WebAPI_GTFS_OpenTripPlanner {
 		this.sslContext = createSSLContext();
 		this.connManager = createConnManager();
 		this.httpClient = createHttpClient();
-		this.sessionId = createSession();
+		if (CREATE_SESSION_ENABLED) {
+			System.out.println("[SESSION] CREATE_SESSION_ENABLED=true; calling createSession API.");
+			this.sessionId = createSession();
+		} else {
+			this.sessionId = FIXED_SESSION_ID;
+			System.out.println("[SESSION] CREATE_SESSION_ENABLED=false; SKIPPED createSession API; fixed session_id=" + this.sessionId);
+		}
 	}
 
 	private SSLContext createSSLContext() throws Exception {
@@ -137,6 +146,10 @@ public class TripGenerator_WebAPI_GTFS_OpenTripPlanner {
 	}
 
 	public String createSession() throws Exception{
+		if (!CREATE_SESSION_ENABLED) {
+			System.out.println("[SESSION] SKIPPED createSession API; using fixed session_id=" + FIXED_SESSION_ID);
+			return FIXED_SESSION_ID;
+		}
 
 		HttpPost createSessionPost = new HttpPost(prop.getProperty("api.createSessionURL"));
 
